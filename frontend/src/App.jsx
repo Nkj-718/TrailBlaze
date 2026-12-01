@@ -1,121 +1,88 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from './components/layout/AppLayout'
+import PlaceholderPage from './pages/PlaceholderPage'
+import ResumePage from './pages/Resume/ResumePage'
+
+const pages = [
+  {
+    path: 'profile',
+    title: 'Your Profile',
+    description: 'Manage your personal information, education, experience and career preferences.',
+  },
+  {
+    path: 'dashboard',
+    title: 'Your Career Dashboard',
+    description: 'Track your skill development, career readiness, roadmap progress and opportunities.',
+  },
+  {
+    path: 'roadmap',
+    title: 'Your Interactive Roadmap',
+    description: 'Explore your career learning path, skill dependencies and learning milestones.',
+  },
+  {
+    path: 'mentor',
+    title: 'AI Career Mentor',
+    description: 'Get guidance, ask career questions and receive personalized recommendations.',
+  },
+  {
+    path: 'mentor/market-insights',
+    title: 'Career Market Insights',
+    description: 'Explore in-demand skills, job-market trends and emerging career opportunities.',
+  },
+  {
+    path: 'resume/review',
+    title: 'Resume Review',
+    description: 'Compare your resume against a job description and identify areas for improvement.',
+  },
+  {
+    path: 'resources',
+    title: 'Learning Resources',
+    description: 'Discover learning materials that help you close your skill gaps.',
+  },
+  {
+    path: 'preparation/mock-tests',
+    title: 'Mock Tests',
+    description: 'Practice your technical and professional skills through assessments.',
+  },
+  {
+    path: 'preparation/interview',
+    title: 'AI Interview Practice',
+    description: 'Prepare for interviews with guided questions and structured feedback.',
+  },
+  {
+    path: 'settings',
+    title: 'Settings',
+    description: 'Manage your application preferences and account settings.',
+  },
+]
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
 
-      <div className="ticks"></div>
+          <Route path="resume" element={<ResumePage />} />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+          {pages.map((page) => (
+            <Route
+              key={page.path}
+              path={page.path}
+              element={
+                <PlaceholderPage
+                  title={page.title}
+                  description={page.description}
+                />
+              }
+            />
+          ))}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }
 

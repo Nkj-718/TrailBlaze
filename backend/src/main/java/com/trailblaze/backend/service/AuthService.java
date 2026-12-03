@@ -1,17 +1,20 @@
 
 package com.trailblaze.backend.service;
 
+import com.trailblaze.backend.dto.LoginRequest;
+import com.trailblaze.backend.dto.LoginResponse;
 import com.trailblaze.backend.dto.RegisterRequest;
 import com.trailblaze.backend.dto.RegisterResponse;
 import com.trailblaze.backend.entity.User;
 import com.trailblaze.backend.entity.UserProfile;
+import com.trailblaze.backend.enums.AccountStatus;
 import com.trailblaze.backend.repository.UserProfileRepository;
 import com.trailblaze.backend.repository.UserRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
@@ -22,15 +25,18 @@ public class AuthService {
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AuthService(
             UserRepository userRepository,
             UserProfileRepository userProfileRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService) {
 
         this.userRepository = userRepository;
         this.userProfileRepository = userProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional
@@ -40,16 +46,14 @@ public class AuthService {
 
         if (userRepository.existsByEmail(email)) {
             throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "An account with this email already exists"
+                    HttpStatus.CONFLICT,
+                    "An account with this email already exists"
             );
         }
 
         User user = new User();
         user.setEmail(email);
-        user.setPasswordHash(
-            passwordEncoder.encode(request.password())
-        );
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
 
         User savedUser = userRepository.save(user);
 
@@ -60,10 +64,47 @@ public class AuthService {
         userProfileRepository.save(profile);
 
         return new RegisterResponse(
-            savedUser.getUserId(),
-            savedUser.getEmail(),
-            profile.getFullName(),
-            savedUser.getCreatedAt()
+                savedUser.getUserId(),
+                savedUser.getEmail(),
+                profile.getFullName(),
+                savedUser.getCreatedAt()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid email or password"
+                ));
+
+        if (!passwordEncoder.matches(
+                request.password(),
+                user.getPasswordHash())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid email or password"
+            );
+        }
+
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid email or password"
+            );
+        }
+
+        String accessToken = jwtService.generateAccessToken(user.getUserId());
+
+        return new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTokenExpirationSeconds()
         );
     }
 }

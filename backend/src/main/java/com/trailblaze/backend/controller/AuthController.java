@@ -1,6 +1,8 @@
 
 package com.trailblaze.backend.controller;
 
+import com.trailblaze.backend.dto.LoginRequest;
+import com.trailblaze.backend.dto.LoginResponse;
 import com.trailblaze.backend.dto.RegisterRequest;
 import com.trailblaze.backend.dto.RegisterResponse;
 import com.trailblaze.backend.service.AuthService;
@@ -30,5 +32,14 @@ public class AuthController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request) {
+
+        LoginResponse response = authService.login(request);
+
+        return ResponseEntity.ok(response);
     }
 }

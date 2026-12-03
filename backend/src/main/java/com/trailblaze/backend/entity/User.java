@@ -35,7 +35,7 @@ public class User {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    protected User() {
+    public User() {
     }
 
     @PrePersist

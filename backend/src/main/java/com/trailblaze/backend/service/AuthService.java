@@ -10,6 +10,8 @@ import com.trailblaze.backend.entity.UserProfile;
 import com.trailblaze.backend.enums.AccountStatus;
 import com.trailblaze.backend.repository.UserProfileRepository;
 import com.trailblaze.backend.repository.UserRepository;
+import com.trailblaze.backend.dto.RefreshTokenResponse;
+import com.trailblaze.backend.service.RefreshResult;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -114,4 +116,37 @@ public class AuthService {
                 refreshTokenService.getRefreshTokenExpirationSeconds()
         );
     }
+
+        @Transactional
+        public RefreshTokenResponse refresh(String rawRefreshToken) {
+        
+            RefreshResult result =
+                    refreshTokenService.rotateRefreshToken(rawRefreshToken);
+        
+            if (result.status() == RefreshResult.Status.INVALID) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid or expired refresh token"
+                );
+            }
+        
+            if (result.status() == RefreshResult.Status.REUSE_DETECTED) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Refresh token reuse detected. Please log in again."
+                );
+            }
+        
+            String accessToken = jwtService.generateAccessToken(
+                    result.user().getUserId()
+            );
+        
+            return new RefreshTokenResponse(
+                    accessToken,
+                    "Bearer",
+                    jwtService.getAccessTokenExpirationSeconds(),
+                    result.refreshToken(),
+                    refreshTokenService.getRefreshTokenExpirationSeconds()
+            );
+        }
 }

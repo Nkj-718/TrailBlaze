@@ -19,6 +19,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 @Service
 public class RefreshTokenService {
@@ -102,5 +103,100 @@ public class RefreshTokenService {
 
     public long getRefreshTokenExpirationSeconds() {
         return refreshTokenExpiration / 1000;
+    }
+
+    @Transactional
+    public RefreshResult rotateRefreshToken(String rawToken) {
+
+        if (rawToken == null || rawToken.isBlank()) {
+            return RefreshResult.invalid();
+        }
+
+        String tokenHash = hashToken(rawToken);
+
+        Optional<RefreshToken> tokenOptional =
+                refreshTokenRepository.findByTokenHashForUpdate(tokenHash);
+
+        if (tokenOptional.isEmpty()) {
+            return RefreshResult.invalid();
+        }
+
+        RefreshToken oldToken = tokenOptional.get();
+
+        // A revoked token being presented again indicates possible token theft.
+        if (oldToken.getRevokedAt() != null) {
+
+            revokeTokenFamily(oldToken.getTokenFamily());
+
+            return RefreshResult.reuseDetected();
+        }
+
+        // Expired tokens cannot be refreshed.
+        if (!oldToken.getExpiresAt().isAfter(Instant.now())) {
+            oldToken.setRevokedAt(Instant.now());
+            refreshTokenRepository.save(oldToken);
+
+            return RefreshResult.invalid();
+        }
+
+        User user = oldToken.getUser();
+
+        // Inactive accounts must not receive new tokens.
+        if (user.getAccountStatus()
+                != com.trailblaze.backend.enums.AccountStatus.ACTIVE) {
+
+            oldToken.setRevokedAt(Instant.now());
+            refreshTokenRepository.save(oldToken);
+
+            return RefreshResult.invalid();
+        }
+
+        // Generate a replacement token in the SAME family.
+        String replacementRawToken = generateRawToken();
+
+        RefreshToken replacement = new RefreshToken();
+
+        replacement.setUser(user);
+        replacement.setTokenHash(hashToken(replacementRawToken));
+        replacement.setTokenFamily(oldToken.getTokenFamily());
+        replacement.setExpiresAt(
+                Instant.now().plusMillis(refreshTokenExpiration)
+        );
+
+        refreshTokenRepository.save(replacement);
+
+        // Revoke the old token and link it to its replacement.
+        oldToken.setRevokedAt(Instant.now());
+        oldToken.setReplacedBy(replacement);
+
+        refreshTokenRepository.save(oldToken);
+
+        return RefreshResult.success(user, replacementRawToken);
+    }
+
+    private void revokeTokenFamily(UUID tokenFamily) {
+
+        List<RefreshToken> familyTokens =
+                refreshTokenRepository.findAllByTokenFamilyForUpdate(tokenFamily);
+
+        Instant now = Instant.now();
+
+        for (RefreshToken token : familyTokens) {
+            if (token.getRevokedAt() == null) {
+                token.setRevokedAt(now);
+            }
+        }
+
+        refreshTokenRepository.saveAll(familyTokens);
+    }
+
+    private String generateRawToken() {
+
+        byte[] randomBytes = new byte[32];
+        SECURE_RANDOM.nextBytes(randomBytes);
+
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(randomBytes);
     }
 }

@@ -6,6 +6,8 @@ import com.trailblaze.backend.dto.LoginResponse;
 import com.trailblaze.backend.dto.RegisterRequest;
 import com.trailblaze.backend.dto.RegisterResponse;
 import com.trailblaze.backend.service.AuthService;
+import com.trailblaze.backend.dto.RefreshTokenRequest;
+import com.trailblaze.backend.dto.RefreshTokenResponse;
 
 import jakarta.validation.Valid;
 
@@ -39,6 +41,15 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request) {
 
         LoginResponse response = authService.login(request);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<RefreshTokenResponse> refresh(
+        @Valid @RequestBody RefreshTokenRequest request) {
+
+            RefreshTokenResponse response = authService.refresh(request.refreshToken());
 
         return ResponseEntity.ok(response);
     }

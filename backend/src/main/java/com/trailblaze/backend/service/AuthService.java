@@ -119,28 +119,28 @@ public class AuthService {
 
         @Transactional
         public RefreshTokenResponse refresh(String rawRefreshToken) {
-        
+
             RefreshResult result =
                     refreshTokenService.rotateRefreshToken(rawRefreshToken);
-        
+
             if (result.status() == RefreshResult.Status.INVALID) {
                 throw new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Invalid or expired refresh token"
                 );
             }
-        
+
             if (result.status() == RefreshResult.Status.REUSE_DETECTED) {
                 throw new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Refresh token reuse detected. Please log in again."
                 );
             }
-        
+
             String accessToken = jwtService.generateAccessToken(
                     result.user().getUserId()
             );
-        
+
             return new RefreshTokenResponse(
                     accessToken,
                     "Bearer",
@@ -148,5 +148,9 @@ public class AuthService {
                     result.refreshToken(),
                     refreshTokenService.getRefreshTokenExpirationSeconds()
             );
+        }
+
+        public void logout(String rawRefreshToken) {
+                refreshTokenService.revokeRefreshToken(rawRefreshToken);
         }
 }

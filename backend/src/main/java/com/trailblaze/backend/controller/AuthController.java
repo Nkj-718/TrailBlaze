@@ -8,6 +8,7 @@ import com.trailblaze.backend.dto.RegisterResponse;
 import com.trailblaze.backend.service.AuthService;
 import com.trailblaze.backend.dto.RefreshTokenRequest;
 import com.trailblaze.backend.dto.RefreshTokenResponse;
+import com.trailblaze.backend.dto.LogoutRequest;
 
 import jakarta.validation.Valid;
 
@@ -52,5 +53,14 @@ public class AuthController {
             RefreshTokenResponse response = authService.refresh(request.refreshToken());
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @Valid @RequestBody LogoutRequest request) {
+            
+        authService.logout(request.refreshToken());
+    
+        return ResponseEntity.noContent().build();
     }
 }

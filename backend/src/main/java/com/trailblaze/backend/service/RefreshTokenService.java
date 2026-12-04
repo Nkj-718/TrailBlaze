@@ -199,4 +199,28 @@ public class RefreshTokenService {
                 .withoutPadding()
                 .encodeToString(randomBytes);
     }
+
+    @Transactional
+    public void revokeRefreshToken(String rawToken) {
+    
+        if (rawToken == null || rawToken.isBlank()) {
+            return;
+        }
+    
+        String tokenHash = hashToken(rawToken);
+    
+        Optional<RefreshToken> tokenOptional =
+                refreshTokenRepository.findByTokenHashForUpdate(tokenHash);
+    
+        if (tokenOptional.isEmpty()) {
+            return;
+        }
+    
+        RefreshToken token = tokenOptional.get();
+    
+        if (token.getRevokedAt() == null) {
+            token.setRevokedAt(Instant.now());
+            refreshTokenRepository.save(token);
+        }
+    }
 }

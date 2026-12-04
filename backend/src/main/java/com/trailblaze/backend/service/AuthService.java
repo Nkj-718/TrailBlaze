@@ -26,17 +26,20 @@ public class AuthService {
     private final UserProfileRepository userProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
 
     public AuthService(
             UserRepository userRepository,
             UserProfileRepository userProfileRepository,
             PasswordEncoder passwordEncoder,
-            JwtService jwtService) {
+            JwtService jwtService,
+            RefreshTokenService refreshTokenService) {
 
         this.userRepository = userRepository;
         this.userProfileRepository = userProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     @Transactional
@@ -71,7 +74,7 @@ public class AuthService {
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResponse login(LoginRequest request) {
 
         String email = request.email().trim().toLowerCase(Locale.ROOT);
@@ -101,10 +104,14 @@ public class AuthService {
 
         String accessToken = jwtService.generateAccessToken(user.getUserId());
 
+        String refreshToken = refreshTokenService.createRefreshToken(user);
+
         return new LoginResponse(
                 accessToken,
                 "Bearer",
-                jwtService.getAccessTokenExpirationSeconds()
+                jwtService.getAccessTokenExpirationSeconds(),
+                refreshToken,
+                refreshTokenService.getRefreshTokenExpirationSeconds()
         );
     }
 }

@@ -99,4 +99,8 @@ public class RefreshTokenService {
             );
         }
     }
+
+    public long getRefreshTokenExpirationSeconds() {
+        return refreshTokenExpiration / 1000;
+    }
 }

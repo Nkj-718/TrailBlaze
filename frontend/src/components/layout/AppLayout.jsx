@@ -1,8 +1,9 @@
 
 import { useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, ChevronDown, LogOut, UserRound } from 'lucide-react'
 import Sidebar from './Sidebar'
-import { Bell } from 'lucide-react'
+import { useAuth } from '../../context/useAuth'
 
 const pageTitles = {
   '/profile': 'Profile',
@@ -20,8 +21,21 @@ const pageTitles = {
 
 function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
+
   const pageTitle = pageTitles[location.pathname] || 'TrailBlaze'
+
+  async function handleLogout() {
+    try {
+      await logout()
+    } finally {
+      navigate('/login', { replace: true })
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -45,7 +59,52 @@ function AppLayout() {
             >
               <Bell size={19} />
             </button>
-            <div className="topbar-avatar">TB</div>
+
+            <div className="account-menu">
+              <button
+                className="account-menu-trigger"
+                type="button"
+                aria-label="Open account menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((previous) => !previous)}
+              >
+                <span className="topbar-avatar">TB</span>
+                <ChevronDown size={15} />
+              </button>
+
+              {menuOpen && (
+                <div className="account-dropdown">
+                  <div className="account-dropdown-info">
+                    <span className="account-dropdown-name">
+                      {user?.fullName || 'TrailBlaze Member'}
+                    </span>
+                    <span className="account-dropdown-email">
+                      {user?.email || ''}
+                    </span>
+                  </div>
+
+                  <div className="account-dropdown-divider" />
+
+                  <Link
+                    to="/profile"
+                    className="account-dropdown-link"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <UserRound size={17} />
+                    Your Profile
+                  </Link>
+
+                  <button
+                    type="button"
+                    className="account-dropdown-link account-logout"
+                    onClick={handleLogout}
+                  >
+                    <LogOut size={17} />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

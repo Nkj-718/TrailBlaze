@@ -1,8 +1,16 @@
 
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+
 import AppLayout from './components/layout/AppLayout'
+import ProtectedRoute from './components/auth/ProtectedRoute'
+import GuestRoute from './components/auth/GuestRoute'
+
 import PlaceholderPage from './pages/PlaceholderPage'
 import ResumePage from './pages/Resume/ResumePage'
+
+// Temporary screens; we'll replace these with the finished designs next.
+import LoginPage from './pages/Auth/LoginPage'
+import RegisterPage from './pages/Auth/RegisterPage'
 
 const pages = [
   {
@@ -61,26 +69,35 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
-
-          <Route path="resume" element={<ResumePage />} />
-
-          {pages.map((page) => (
-            <Route
-              key={page.path}
-              path={page.path}
-              element={
-                <PlaceholderPage
-                  title={page.title}
-                  description={page.description}
-                />
-              }
-            />
-          ))}
-
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        {/* Public authentication pages */}
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
         </Route>
+
+        {/* Authenticated application */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<Navigate to="/dashboard" replace />} />
+
+            <Route path="resume" element={<ResumePage />} />
+
+            {pages.map((page) => (
+              <Route
+                key={page.path}
+                path={page.path}
+                element={
+                  <PlaceholderPage
+                    title={page.title}
+                    description={page.description}
+                  />
+                }
+              />
+            ))}
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

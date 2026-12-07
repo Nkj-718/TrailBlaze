@@ -5,13 +5,12 @@ import com.trailblaze.backend.dto.LoginRequest;
 import com.trailblaze.backend.dto.LoginResponse;
 import com.trailblaze.backend.dto.RegisterRequest;
 import com.trailblaze.backend.dto.RegisterResponse;
+import com.trailblaze.backend.dto.RefreshTokenResponse;
 import com.trailblaze.backend.entity.User;
 import com.trailblaze.backend.entity.UserProfile;
 import com.trailblaze.backend.enums.AccountStatus;
 import com.trailblaze.backend.repository.UserProfileRepository;
 import com.trailblaze.backend.repository.UserRepository;
-import com.trailblaze.backend.dto.RefreshTokenResponse;
-import com.trailblaze.backend.service.RefreshResult;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,8 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Locale;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 @Service
 public class AuthService {
@@ -30,26 +29,31 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final EmailVerificationService emailVerificationService;
+    private final EmailService emailService;
 
     public AuthService(
             UserRepository userRepository,
             UserProfileRepository userProfileRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            RefreshTokenService refreshTokenService) {
+            RefreshTokenService refreshTokenService,
+            EmailVerificationService emailVerificationService,
+            EmailService emailService) {
 
         this.userRepository = userRepository;
         this.userProfileRepository = userProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.emailVerificationService = emailVerificationService;
+        this.emailService = emailService;
     }
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
 
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-
         String fullName = request.fullName().trim();
 
         if (fullName.length() < 2) {
@@ -84,6 +88,11 @@ public class AuthService {
         profile.setFullName(fullName);
 
         userProfileRepository.save(profile);
+
+        String verificationToken =
+                emailVerificationService.createVerificationToken(savedUser);
+
+        emailService.sendVerificationEmail(email, verificationToken);
 
         return new RegisterResponse(
                 savedUser.getUserId(),
@@ -121,8 +130,14 @@ public class AuthService {
             );
         }
 
-        String accessToken = jwtService.generateAccessToken(user.getUserId());
+        if (!user.isEmailVerified()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Please verify your email address before logging in."
+            );
+        }
 
+        String accessToken = jwtService.generateAccessToken(user.getUserId());
         String refreshToken = refreshTokenService.createRefreshToken(user);
 
         return new LoginResponse(
@@ -134,40 +149,63 @@ public class AuthService {
         );
     }
 
-        @Transactional
-        public RefreshTokenResponse refresh(String rawRefreshToken) {
+    @Transactional
+    public void verifyEmail(String token) {
+        emailVerificationService.verifyEmail(token);
+    }
 
-            RefreshResult result =
-                    refreshTokenService.rotateRefreshToken(rawRefreshToken);
+    @Transactional
+    public void resendVerification(String rawEmail) {
 
-            if (result.status() == RefreshResult.Status.INVALID) {
-                throw new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "Invalid or expired refresh token"
-                );
+        String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+
+        userRepository.findByEmail(email).ifPresent(user -> {
+
+            if (!user.isEmailVerified()
+                    && user.getAccountStatus() == AccountStatus.ACTIVE) {
+
+                String token =
+                        emailVerificationService.createVerificationToken(user);
+
+                emailService.sendVerificationEmail(email, token);
             }
+        });
+    }
 
-            if (result.status() == RefreshResult.Status.REUSE_DETECTED) {
-                throw new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "Refresh token reuse detected. Please log in again."
-                );
-            }
+    @Transactional
+    public RefreshTokenResponse refresh(String rawRefreshToken) {
 
-            String accessToken = jwtService.generateAccessToken(
-                    result.user().getUserId()
-            );
+        RefreshResult result =
+                refreshTokenService.rotateRefreshToken(rawRefreshToken);
 
-            return new RefreshTokenResponse(
-                    accessToken,
-                    "Bearer",
-                    jwtService.getAccessTokenExpirationSeconds(),
-                    result.refreshToken(),
-                    refreshTokenService.getRefreshTokenExpirationSeconds()
+        if (result.status() == RefreshResult.Status.INVALID) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid or expired refresh token"
             );
         }
 
-        public void logout(String rawRefreshToken) {
-                refreshTokenService.revokeRefreshToken(rawRefreshToken);
+        if (result.status() == RefreshResult.Status.REUSE_DETECTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Refresh token reuse detected. Please log in again."
+            );
         }
+
+        String accessToken = jwtService.generateAccessToken(
+                result.user().getUserId()
+        );
+
+        return new RefreshTokenResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTokenExpirationSeconds(),
+                result.refreshToken(),
+                refreshTokenService.getRefreshTokenExpirationSeconds()
+        );
+    }
+
+    public void logout(String rawRefreshToken) {
+        refreshTokenService.revokeRefreshToken(rawRefreshToken);
+    }
 }

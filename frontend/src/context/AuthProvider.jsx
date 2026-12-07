@@ -27,15 +27,19 @@ export function AuthProvider({ children }) {
     return loadCurrentUser()
   }, [loadCurrentUser])
 
-  const register = useCallback(async (fullName, email, password) => {
-    await api.post('/auth/register', {
-      fullName,
-      email,
-      password,
-    })
-
-    return login(email, password)
-  }, [login])
+  const register = useCallback(
+    async (fullName, email, password, confirmPassword) => {
+      await api.post('/auth/register', {
+        fullName,
+        email: email.trim().toLowerCase(),
+        password,
+        confirmPassword,
+      })
+    
+      return login(email.trim().toLowerCase(), password)
+    },
+    [login]
+  )
 
   const logout = useCallback(async () => {
     const refreshToken = sessionStorage.getItem('refreshToken')

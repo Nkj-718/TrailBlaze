@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AuthService {
@@ -49,6 +50,22 @@ public class AuthService {
 
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
+        String fullName = request.fullName().trim();
+
+        if (fullName.length() < 2) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Full name must contain at least 2 characters"
+            );
+        }
+
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Password exceeds the maximum supported length"
+            );
+        }
+
         if (userRepository.existsByEmail(email)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -64,7 +81,7 @@ public class AuthService {
 
         UserProfile profile = new UserProfile();
         profile.setUser(savedUser);
-        profile.setFullName(request.fullName().trim());
+        profile.setFullName(fullName);
 
         userProfileRepository.save(profile);
 

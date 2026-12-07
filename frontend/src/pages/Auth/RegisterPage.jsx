@@ -20,8 +20,29 @@ function RegisterPage() {
     event.preventDefault()
     setError('')
 
-    if (password.length < 8) {
-      setError('Password must contain at least 8 characters.')
+    const normalizedEmail = email.trim().toLowerCase()
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+    if (!emailPattern.test(normalizedEmail)) {
+      setError('Please enter a valid email address.')
+      return
+    }
+
+    const passwordBytes = new TextEncoder().encode(password).length
+
+    if (password.length < 8 || passwordBytes > 72) {
+      setError('Password must contain 8–72 characters within the supported byte limit.')
+      return
+    }
+
+    if (
+      !/[a-z]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[^A-Za-z0-9\s]/.test(password)
+    ) {
+      setError('Include uppercase, lowercase, a number and a special character in your password.')
       return
     }
 
@@ -30,10 +51,21 @@ function RegisterPage() {
       return
     }
 
+    if (fullName.trim().length < 2) {
+      setError('Please enter your full name.')
+      return
+    }
+
     setSubmitting(true)
 
     try {
-      await register(fullName.trim(), email.trim(), password)
+      await register(
+        fullName.trim(),
+        email.trim().toLowerCase(),
+        password,
+        confirmPassword
+      )
+
       navigate('/dashboard', { replace: true })
     } catch (err) {
       setError(
@@ -88,7 +120,7 @@ function RegisterPage() {
             <p>Let's begin building your career roadmap.</p>
           </div>
 
-          <form className="auth-form" onSubmit={handleSubmit}>
+          <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <label htmlFor="fullName">Full name</label>
             <div className="auth-input-wrap">
               <UserRound size={18} />

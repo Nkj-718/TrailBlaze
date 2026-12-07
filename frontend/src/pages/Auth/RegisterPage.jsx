@@ -15,13 +15,14 @@ function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [accountExists, setAccountExists] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+    setAccountExists(false)
 
     const normalizedEmail = email.trim().toLowerCase()
-
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
     if (!emailPattern.test(normalizedEmail)) {
@@ -32,7 +33,9 @@ function RegisterPage() {
     const passwordBytes = new TextEncoder().encode(password).length
 
     if (password.length < 8 || passwordBytes > 72) {
-      setError('Password must contain 8–72 characters within the supported byte limit.')
+      setError(
+        'Password must contain 8–72 characters within the supported byte limit.'
+      )
       return
     }
 
@@ -42,7 +45,9 @@ function RegisterPage() {
       !/[0-9]/.test(password) ||
       !/[^A-Za-z0-9\s]/.test(password)
     ) {
-      setError('Include uppercase, lowercase, a number and a special character in your password.')
+      setError(
+        'Include uppercase, lowercase, a number and a special character in your password.'
+      )
       return
     }
 
@@ -59,20 +64,39 @@ function RegisterPage() {
     setSubmitting(true)
 
     try {
-      await register(
+      console.log('Registration request started')
+
+      const result = await register(
         fullName.trim(),
-        email.trim().toLowerCase(),
+        normalizedEmail,
         password,
         confirmPassword
       )
-
-      navigate('/dashboard', { replace: true })
+    
+      console.log('Registration response received:', result)
+    
+      navigate('/check-email', {
+        replace: true,
+        state: {
+          email: normalizedEmail,
+          reason: 'new',
+        },
+      })
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        'Unable to create your account. Please try again.'
-      )
+      if (err.response?.status === 409) {
+        setAccountExists(true)
+        setError('An account with this email already exists.')
+      } else if (!err.response) {
+        setError(
+          'Unable to reach TrailBlaze. Check your internet connection and try again.'
+        )
+      } else {
+        setError(
+          err.response?.data?.message ||
+          err.response?.data?.detail ||
+          'We could not create your account. Please try again.'
+        )
+      }
     } finally {
       setSubmitting(false)
     }
@@ -179,7 +203,43 @@ function RegisterPage() {
               />
             </div>
 
-            {error && <div className="auth-error">{error}</div>}
+            {error && (
+              <div className="auth-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            {accountExists && (
+              <div className="auth-existing-account">
+                <p>
+                  This email is already associated with a TrailBlaze
+                  account. You don't need to register again.
+                </p>
+
+                <p>
+                  If you haven't verified your email address yet,
+                  you can request another verification link.
+                </p>
+
+                <div className="auth-existing-actions">
+                  <Link to="/login" className="auth-existing-login">
+                    Go to Login
+                  </Link>
+
+                  <button
+                    type="button"
+                    className="auth-existing-resend"
+                    onClick={() =>
+                      navigate('/check-email', {
+                        state: { email: normalizedEmail },
+                      })
+                    }
+                  >
+                    Resend Verification Email
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               className="auth-submit"

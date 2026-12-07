@@ -68,11 +68,13 @@ api.interceptors.response.use(
     const originalRequest = error.config
     const url = originalRequest?.url || ''
 
-    const isAuthRequest =
-      url.includes('/auth/login') ||
-      url.includes('/auth/register') ||
-      url.includes('/auth/refresh') ||
-      url.includes('/auth/logout')
+      const isAuthRequest =
+        url.includes('/auth/login') ||
+        url.includes('/auth/register') ||
+        url.includes('/auth/refresh') ||
+        url.includes('/auth/logout') ||
+        url.includes('/auth/verify-email') ||
+        url.includes('/auth/resend-verification')
 
     if (
       error.response?.status !== 401 ||

@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import AppLayout from './components/layout/AppLayout'
@@ -8,9 +7,10 @@ import GuestRoute from './components/auth/GuestRoute'
 import PlaceholderPage from './pages/PlaceholderPage'
 import ResumePage from './pages/Resume/ResumePage'
 
-// Temporary screens; we'll replace these with the finished designs next.
 import LoginPage from './pages/Auth/LoginPage'
 import RegisterPage from './pages/Auth/RegisterPage'
+import CheckEmailPage from './pages/Auth/CheckEmailPage'
+import VerifyEmailPage from './pages/Auth/VerifyEmailPage'
 
 const pages = [
   {
@@ -69,7 +69,11 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public authentication pages */}
+        {/* Public verification pages */}
+        <Route path="/check-email" element={<CheckEmailPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+
+        {/* Guest authentication pages */}
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

@@ -11,7 +11,9 @@ import com.trailblaze.backend.entity.UserProfile;
 import com.trailblaze.backend.enums.AccountStatus;
 import com.trailblaze.backend.repository.UserProfileRepository;
 import com.trailblaze.backend.repository.UserRepository;
+import com.trailblaze.backend.event.VerificationEmailEvent;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,24 +32,16 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final EmailVerificationService emailVerificationService;
-    private final EmailService emailService;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public AuthService(
-            UserRepository userRepository,
-            UserProfileRepository userProfileRepository,
-            PasswordEncoder passwordEncoder,
-            JwtService jwtService,
-            RefreshTokenService refreshTokenService,
-            EmailVerificationService emailVerificationService,
-            EmailService emailService) {
-
+    public AuthService(UserRepository userRepository, UserProfileRepository userProfileRepository, PasswordEncoder passwordEncoder, JwtService jwtService, RefreshTokenService refreshTokenService, EmailVerificationService emailVerificationService, ApplicationEventPublisher eventPublisher) {
         this.userRepository = userRepository;
         this.userProfileRepository = userProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.emailVerificationService = emailVerificationService;
-        this.emailService = emailService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -92,7 +86,9 @@ public class AuthService {
         String verificationToken =
                 emailVerificationService.createVerificationToken(savedUser);
 
-        emailService.sendVerificationEmail(email, verificationToken);
+        eventPublisher.publishEvent(
+                new VerificationEmailEvent(email, verificationToken)
+        );
 
         return new RegisterResponse(
                 savedUser.getUserId(),
@@ -167,7 +163,9 @@ public class AuthService {
                 String token =
                         emailVerificationService.createVerificationToken(user);
 
-                emailService.sendVerificationEmail(email, token);
+                eventPublisher.publishEvent(
+                        new VerificationEmailEvent(email, token)
+                );
             }
         });
     }

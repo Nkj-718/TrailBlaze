@@ -13,6 +13,8 @@ public interface ProjectLinkRepository
 
     List<ProjectLink> findAllByProjectProjectId(UUID projectId);
 
+    void deleteAllByProjectProjectId(UUID projectId);
+    
     Optional<ProjectLink> findByProjectLinkIdAndProjectProjectId(
             UUID linkId, UUID projectId);
 }

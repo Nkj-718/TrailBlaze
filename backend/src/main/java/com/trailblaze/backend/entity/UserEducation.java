@@ -76,4 +76,13 @@ public class UserEducation {
     public void setGrade(String value) { grade = value; }
     public String getDescription() { return description; }
     public void setDescription(String value) { description = value; }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
 }

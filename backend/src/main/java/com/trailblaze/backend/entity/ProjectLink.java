@@ -45,4 +45,9 @@ public class ProjectLink {
     public void setLabel(String value) { label = value; }
     public String getUrl() { return url; }
     public void setUrl(String value) { url = value; }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
 }

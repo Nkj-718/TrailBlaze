@@ -11,7 +11,15 @@ import java.util.UUID;
 public interface UserSocialLinkRepository
         extends JpaRepository<UserSocialLink, UUID> {
 
-    List<UserSocialLink> findAllByUserUserId(UUID userId);
+    List<UserSocialLink> findAllByUserUserIdOrderByPlatformAsc(UUID userId);
+
+    boolean existsByUserUserIdAndPlatform(UUID userId, String platform);
+
+    boolean existsByUserUserIdAndPlatformAndSocialLinkIdNot(
+        UUID userId,
+        String platform,
+        UUID socialLinkId
+    );
 
     Optional<UserSocialLink> findBySocialLinkIdAndUserUserId(
             UUID linkId, UUID userId);

@@ -61,4 +61,13 @@ public class UserProject {
     public void setStartDate(LocalDate value) { startDate = value; }
     public LocalDate getEndDate() { return endDate; }
     public void setEndDate(LocalDate value) { endDate = value; }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+    
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
 }

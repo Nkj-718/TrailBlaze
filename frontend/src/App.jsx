@@ -11,13 +11,9 @@ import LoginPage from './pages/Auth/LoginPage'
 import RegisterPage from './pages/Auth/RegisterPage'
 import CheckEmailPage from './pages/Auth/CheckEmailPage'
 import VerifyEmailPage from './pages/Auth/VerifyEmailPage'
+import ProfilePage from './pages/Profile/ProfilePage'
 
 const pages = [
-  {
-    path: 'profile',
-    title: 'Your Profile',
-    description: 'Manage your personal information, education, experience and career preferences.',
-  },
   {
     path: 'dashboard',
     title: 'Your Career Dashboard',
@@ -82,6 +78,8 @@ function App() {
         {/* Authenticated application */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
+            <Route path="profile" element={<ProfilePage />} />
+            
             <Route index element={<Navigate to="/dashboard" replace />} />
 
             <Route path="resume" element={<ResumePage />} />

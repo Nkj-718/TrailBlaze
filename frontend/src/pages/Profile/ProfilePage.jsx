@@ -77,6 +77,20 @@ const SOCIAL_PLATFORMS = [
   'OTHER',
 ]
 
+function toMonthInputValue(date) {
+  if (!date) return ''
+  return String(date).slice(0, 7)
+}
+
+function toApiDate(month) {
+  if (!month) return null
+
+  // Convert YYYY-MM into YYYY-MM-01 for backend storage.
+  return /^\d{4}-\d{2}$/.test(month)
+    ? `${month}-01`
+    : null
+}
+
 function formatDate(date) {
   if (!date) return ''
 
@@ -306,7 +320,23 @@ function ProfilePage() {
     }
 
     setEditor({ type, id: record?.educationId || record?.experienceId || record?.projectId || record?.socialLinkId || null })
-    setEditorData(record ? { ...record } : { ...defaults[type] })
+    const initialData = record
+      ? { ...record }
+      : { ...defaults[type] }
+
+    if (['education', 'experience', 'project'].includes(type)) {
+      initialData.startDate = toMonthInputValue(initialData.startDate)
+      initialData.endDate = toMonthInputValue(initialData.endDate)
+    }
+
+    if (
+      (type === 'education' && initialData.currentlyStudying) ||
+      (type === 'experience' && initialData.currentlyWorking)
+    ) {
+      initialData.endDate = ''
+    }
+
+    setEditorData(initialData)
     setEditorError('')
     setSuccess('')
   }
@@ -320,11 +350,23 @@ function ProfilePage() {
 
   function handleEditorChange(event) {
     const { name, value, type, checked } = event.target
-
-    setEditorData((previous) => ({
-      ...previous,
-      [name]: type === 'checkbox' ? checked : value,
-    }))
+    
+    setEditorData((previous) => {
+      const updated = {
+        ...previous,
+        [name]: type === 'checkbox' ? checked : value,
+      }
+    
+      if (
+        type === 'checkbox' &&
+        checked &&
+        ['currentlyStudying', 'currentlyWorking'].includes(name)
+      ) {
+        updated.endDate = ''
+      }
+    
+      return updated
+    })
   }
 
   function handleLinkChange(index, name, value) {
@@ -452,10 +494,17 @@ function ProfilePage() {
       throw new Error('Profile URL is required.')
     }
 
-    const payload = {
-      ...data,
-      startDate: data.startDate || null,
-      endDate: data.endDate || null,
+    const payload = { ...data }
+
+    if (['education', 'experience', 'project'].includes(type)) {
+      const isOngoing =
+        (type === 'education' && data.currentlyStudying) ||
+        (type === 'experience' && data.currentlyWorking)
+    
+      payload.startDate = toApiDate(data.startDate)
+      payload.endDate = isOngoing
+        ? null
+        : toApiDate(data.endDate)
     }
 
     let response
@@ -626,53 +675,210 @@ function ProfilePage() {
             {type === 'education' && (
               <>
                 <div className="career-editor-grid">
-                  <EditorField label="Institution" name="institution" value={editorData.institution} onChange={handleEditorChange} required />
-                  <EditorField label="Qualification" name="qualification" value={editorData.qualification} onChange={handleEditorChange} required />
-                  <EditorField label="Field of study" name="fieldOfStudy" value={editorData.fieldOfStudy} onChange={handleEditorChange} />
-                  <EditorField label="Grade / CGPA" name="grade" value={editorData.grade} onChange={handleEditorChange} />
-                  <EditorField label="Start date" name="startDate" type="date" value={editorData.startDate} onChange={handleEditorChange} />
-                  <EditorField label="End date" name="endDate" type="date" value={editorData.endDate} onChange={handleEditorChange} disabled={editorData.currentlyStudying} />
+                  <EditorField
+                    label="Institution"
+                    name="institution"
+                    value={editorData.institution}
+                    onChange={handleEditorChange}
+                    required
+                  />
+            
+                  <EditorField
+                    label="Qualification"
+                    name="qualification"
+                    value={editorData.qualification}
+                    onChange={handleEditorChange}
+                    required
+                  />
+            
+                  <EditorField
+                    label="Field of study"
+                    name="fieldOfStudy"
+                    value={editorData.fieldOfStudy}
+                    onChange={handleEditorChange}
+                  />
+            
+                  <EditorField
+                    label="Grade / CGPA"
+                    name="grade"
+                    value={editorData.grade}
+                    onChange={handleEditorChange}
+                  />
+            
+                  <EditorField
+                    label="Start date (MM/YYYY)"
+                    name="startDate"
+                    type="month"
+                    value={editorData.startDate}
+                    onChange={handleEditorChange}
+                  />
+            
+                  {!editorData.currentlyStudying && (
+                    <EditorField
+                      label="End date (MM/YYYY)"
+                      name="endDate"
+                      type="month"
+                      value={editorData.endDate}
+                      onChange={handleEditorChange}
+                    />
+                  )}
                 </div>
+                
                 <label className="career-checkbox">
-                  <input type="checkbox" name="currentlyStudying" checked={Boolean(editorData.currentlyStudying)} onChange={handleEditorChange} />
+                  <input
+                    type="checkbox"
+                    name="currentlyStudying"
+                    checked={Boolean(editorData.currentlyStudying)}
+                    onChange={handleEditorChange}
+                  />
                   I am currently studying here
                 </label>
-                <EditorField label="Description" name="description" type="textarea" value={editorData.description} onChange={handleEditorChange} />
+                
+                <EditorField
+                  label="Description"
+                  name="description"
+                  type="textarea"
+                  value={editorData.description}
+                  onChange={handleEditorChange}
+                />
               </>
             )}
 
             {type === 'experience' && (
               <>
                 <div className="career-editor-grid">
-                  <EditorField label="Organization" name="organization" value={editorData.organization} onChange={handleEditorChange} required />
-                  <EditorField label="Role" name="role" value={editorData.role} onChange={handleEditorChange} required />
-                  <EditorField label="Employment type" name="employmentType" value={editorData.employmentType} onChange={handleEditorChange} options={['FULL_TIME', 'PART_TIME', 'INTERNSHIP', 'CONTRACT', 'FREELANCE', 'OTHER'].map((value) => ({ value, label: value.replace('_', ' ') }))} />
-                  <EditorField label="Location" name="location" value={editorData.location} onChange={handleEditorChange} />
-                  <EditorField label="Start date" name="startDate" type="date" value={editorData.startDate} onChange={handleEditorChange} />
-                  <EditorField label="End date" name="endDate" type="date" value={editorData.endDate} onChange={handleEditorChange} disabled={editorData.currentlyWorking} />
+                  <EditorField
+                    label="Organization"
+                    name="organization"
+                    value={editorData.organization}
+                    onChange={handleEditorChange}
+                    required
+                  />
+            
+                  <EditorField
+                    label="Role"
+                    name="role"
+                    value={editorData.role}
+                    onChange={handleEditorChange}
+                    required
+                  />
+            
+                  <EditorField
+                    label="Employment type"
+                    name="employmentType"
+                    value={editorData.employmentType}
+                    onChange={handleEditorChange}
+                    options={[
+                      'FULL_TIME',
+                      'PART_TIME',
+                      'INTERNSHIP',
+                      'CONTRACT',
+                      'FREELANCE',
+                      'OTHER',
+                    ].map((value) => ({
+                      value,
+                      label: value.replace('_', ' '),
+                    }))}
+                  />
+            
+                  <EditorField
+                    label="Location"
+                    name="location"
+                    value={editorData.location}
+                    onChange={handleEditorChange}
+                  />
+            
+                  <EditorField
+                    label="Start date (MM/YYYY)"
+                    name="startDate"
+                    type="month"
+                    value={editorData.startDate}
+                    onChange={handleEditorChange}
+                  />
+            
+                  {!editorData.currentlyWorking && (
+                    <EditorField
+                      label="End date (MM/YYYY)"
+                      name="endDate"
+                      type="month"
+                      value={editorData.endDate}
+                      onChange={handleEditorChange}
+                    />
+                  )}
                 </div>
+                
                 <label className="career-checkbox">
-                  <input type="checkbox" name="currentlyWorking" checked={Boolean(editorData.currentlyWorking)} onChange={handleEditorChange} />
+                  <input
+                    type="checkbox"
+                    name="currentlyWorking"
+                    checked={Boolean(editorData.currentlyWorking)}
+                    onChange={handleEditorChange}
+                  />
                   I currently work here
                 </label>
-                <EditorField label="Description" name="description" type="textarea" value={editorData.description} onChange={handleEditorChange} />
+                
+                <EditorField
+                  label="Description"
+                  name="description"
+                  type="textarea"
+                  value={editorData.description}
+                  onChange={handleEditorChange}
+                />
               </>
             )}
 
             {type === 'project' && (
               <>
                 <div className="career-editor-grid">
-                  <EditorField label="Project title" name="title" value={editorData.title} onChange={handleEditorChange} required />
-                  <EditorField label="Your role" name="role" value={editorData.role} onChange={handleEditorChange} />
-                  <EditorField label="Start date" name="startDate" type="date" value={editorData.startDate} onChange={handleEditorChange} />
-                  <EditorField label="End date" name="endDate" type="date" value={editorData.endDate} onChange={handleEditorChange} />
+                  <EditorField
+                    label="Project title"
+                    name="title"
+                    value={editorData.title}
+                    onChange={handleEditorChange}
+                    required
+                  />
+
+                  <EditorField
+                    label="Your role"
+                    name="role"
+                    value={editorData.role}
+                    onChange={handleEditorChange}
+                  />
+
+                  <EditorField
+                    label="Start date (MM/YYYY)"
+                    name="startDate"
+                    type="month"
+                    value={editorData.startDate}
+                    onChange={handleEditorChange}
+                  />
+
+                  <EditorField
+                    label="End date (MM/YYYY)"
+                    name="endDate"
+                    type="month"
+                    value={editorData.endDate}
+                    onChange={handleEditorChange}
+                  />
                 </div>
-                <EditorField label="Project description" name="description" type="textarea" value={editorData.description} onChange={handleEditorChange} />
+
+                <EditorField
+                  label="Project description"
+                  name="description"
+                  type="textarea"
+                  value={editorData.description}
+                  onChange={handleEditorChange}
+                />
 
                 <div className="career-links-editor">
                   <div className="career-links-editor-heading">
                     <strong>Project links</strong>
-                    <button type="button" className="career-text-button" onClick={addProjectLink}>
+
+                    <button
+                      type="button"
+                      className="career-text-button"
+                      onClick={addProjectLink}
+                    >
                       <Plus size={14} /> Add link
                     </button>
                   </div>
@@ -681,28 +887,39 @@ function ProfilePage() {
                     <div className="career-project-link-row" key={index}>
                       <select
                         value={link.linkType || 'GITHUB'}
-                        onChange={(event) => handleLinkChange(index, 'linkType', event.target.value)}
+                        onChange={(event) =>
+                          handleLinkChange(index, 'linkType', event.target.value)
+                        }
                       >
                         <option value="GITHUB">GitHub</option>
                         <option value="LIVE_DEMO">Live Demo</option>
                         <option value="DOCUMENTATION">Documentation</option>
                         <option value="OTHER">Other</option>
                       </select>
-
+                      
                       <input
                         value={link.label || ''}
-                        onChange={(event) => handleLinkChange(index, 'label', event.target.value)}
+                        onChange={(event) =>
+                          handleLinkChange(index, 'label', event.target.value)
+                        }
                         placeholder="Link label"
                       />
 
                       <input
                         value={link.url || ''}
-                        onChange={(event) => handleLinkChange(index, 'url', event.target.value)}
+                        onChange={(event) =>
+                          handleLinkChange(index, 'url', event.target.value)
+                        }
                         placeholder="https://..."
                         type="url"
                       />
 
-                      <button type="button" className="career-icon-button danger" onClick={() => removeProjectLink(index)} aria-label="Remove project link">
+                      <button
+                        type="button"
+                        className="career-icon-button danger"
+                        onClick={() => removeProjectLink(index)}
+                        aria-label="Remove project link"
+                      >
                         <Trash2 size={16} />
                       </button>
                     </div>

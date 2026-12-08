@@ -51,7 +51,7 @@ public class EmailVerificationService {
             existingToken.setRevokedAt(now);
         }
 
-        tokenRepository.saveAll(existingTokens);
+        tokenRepository.saveAllAndFlush(existingTokens);
 
         // Generate a cryptographically secure random token.
         byte[] randomBytes = new byte[TOKEN_BYTE_LENGTH];

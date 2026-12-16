@@ -16,10 +16,16 @@ public interface SkillRepository extends JpaRepository<Skill, UUID> {
     @Query("""
         SELECT s FROM Skill s
         WHERE s.active = true
-        AND (:category IS NULL OR LOWER(s.category) = LOWER(:category))
-        AND (:search IS NULL OR
-             LOWER(s.name) LIKE LOWER(CONCAT('%', :search, '%')) OR
-             LOWER(COALESCE(s.description, '')) LIKE LOWER(CONCAT('%', :search, '%')))
+        AND (
+            COALESCE(:category, '') = ''
+            OR LOWER(s.category) = LOWER(COALESCE(:category, ''))
+        )
+        AND (
+            COALESCE(:search, '') = ''
+            OR LOWER(s.name) LIKE CONCAT('%', LOWER(COALESCE(:search, '')), '%')
+            OR LOWER(COALESCE(s.description, '')) LIKE
+               CONCAT('%', LOWER(COALESCE(:search, '')), '%')
+        )
         """)
     Page<Skill> searchActive(
             @Param("search") String search,

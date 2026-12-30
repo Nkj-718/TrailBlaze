@@ -5,6 +5,8 @@ import com.trailblaze.backend.entity.User;
 import com.trailblaze.backend.entity.UserResume;
 import com.trailblaze.backend.repository.UserRepository;
 import com.trailblaze.backend.dto.resume.ResumeUploadResponse;
+import com.trailblaze.backend.dto.resume.ResumeParserAccessResponse;
+import com.trailblaze.backend.dto.resume.ResumeParseResponse;
 import com.trailblaze.backend.repository.UserResumeRepository;
 
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,11 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.List;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 @Transactional
@@ -30,14 +37,17 @@ public class UserResumeService {
     private final UserResumeRepository resumeRepository;
     private final UserRepository userRepository;
     private final ResumeStorageService storageService;
+    private final SignedResumeUrlService signedResumeUrlService;
 
     public UserResumeService(
             UserResumeRepository resumeRepository,
             UserRepository userRepository,
-            ResumeStorageService storageService) {
+            ResumeStorageService storageService,
+            SignedResumeUrlService signedResumeUrlService) {
         this.resumeRepository = resumeRepository;
         this.userRepository = userRepository;
         this.storageService = storageService;
+        this.signedResumeUrlService = signedResumeUrlService;
     }
 
     public ResumeUploadResponse upload(
@@ -68,7 +78,7 @@ public class UserResumeService {
                         "File content does not match its extension");
             }
 
-            User user = userRepository.findById(userId)
+            User user = userRepository.findByIdForUpdate(userId)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.NOT_FOUND, "User not found"));
 
@@ -121,8 +131,144 @@ public class UserResumeService {
                 .map(this::toResponse)
                 .toList();
     }
+
+    @Transactional(readOnly = true)
+    public StoredResumeFile getResumeFile(UUID userId, UUID resumeId) {
+        UserResume resume = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+
+        try {
+            return new StoredResumeFile(resume, storageService.load(resume.getStorageKey()));
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Stored resume file not found", exception);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public ResumeParserAccessResponse createParserAccess(UUID userId, UUID resumeId) {
+        UserResume resume = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+
+        ensurePdf(resume);
+        ensureStoredFileExists(resume);
+
+        SignedResumeUrlService.SignedResumeAccess access =
+                signedResumeUrlService.createParserAccess(resumeId);
+        return new ResumeParserAccessResponse(access.url(), access.expiresAt());
+    }
+
+    @Transactional(readOnly = true)
+    public StoredResumeFile getParserResumeFile(UUID resumeId, String token) {
+        signedResumeUrlService.validateParserAccess(token, resumeId);
+
+        UserResume resume = resumeRepository.findById(resumeId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+        ensurePdf(resume);
+
+        return loadStoredFile(resume);
+    }
+
+    @Transactional(readOnly = true)
+    public void validateParserResume(UUID userId, UUID resumeId) {
+        UserResume resume = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+        ensurePdf(resume);
+    }
+
+    public Optional<ResumeParseResponse> claimParsing(UUID userId, UUID resumeId) {
+        UserResume resume = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+        ensurePdf(resume);
+
+        if ("PARSED".equals(resume.getStatus())) {
+            return Optional.of(toParseResponse(resume));
+        }
+
+        int claimed = resumeRepository.claimForParsing(resumeId, userId);
+        if (claimed == 1) {
+            return Optional.empty();
+        }
+
+        UserResume current = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+        if ("PARSED".equals(current.getStatus())) {
+            return Optional.of(toParseResponse(current));
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Resume parsing is already in progress or the resume cannot be parsed in its current state");
+    }
+
+    public ResumeParseResponse completeParsing(
+            UUID resumeId,
+            Map<String, Object> parsedData) {
+        UserResume resume = resumeRepository.findByResumeIdForUpdate(resumeId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+        if (!"PROCESSING".equals(resume.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Resume is no longer in the processing state");
+        }
+
+        Map<String, Object> completeResponse = new LinkedHashMap<>(parsedData);
+        resume.setParsedData(completeResponse);
+        Object extractedText = completeResponse.get("extracted_text");
+        resume.setExtractedText(
+                extractedText instanceof String text ? text : null);
+        resume.setParsedAt(Instant.now());
+        resume.setStatus("PARSED");
+
+        return toParseResponse(resumeRepository.saveAndFlush(resume));
+    }
+
+    public void markParsingFailed(UUID resumeId) {
+        resumeRepository.markParsingFailed(resumeId);
+    }
+
+    public ResumeUploadResponse makePrimary(UUID userId, UUID resumeId) {
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
+
+        UserResume selected = resumeRepository
+                .findByResumeIdAndUserUserId(resumeId, userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resume not found"));
+
+        if (!selected.isPrimary()) {
+            List<UserResume> resumes =
+                    resumeRepository.findAllByUserUserIdOrderByUploadedAtDesc(userId);
+            resumes.stream()
+                    .filter(UserResume::isPrimary)
+                    .forEach(resume -> resume.setPrimary(false));
+            resumeRepository.saveAllAndFlush(resumes);
+
+            selected.setPrimary(true);
+            selected = resumeRepository.saveAndFlush(selected);
+        }
+
+        return toResponse(selected);
+    }
     
     public void deleteResume(UUID userId, UUID resumeId) {
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
+
         UserResume resume = resumeRepository
                 .findByResumeIdAndUserUserId(resumeId, userId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -259,4 +405,40 @@ public class UserResumeService {
                 resume.getUploadedAt()
         );
     }
+
+    private ResumeParseResponse toParseResponse(UserResume resume) {
+        return new ResumeParseResponse(
+                resume.getResumeId(),
+                resume.getStatus(),
+                resume.getParsedAt(),
+                resume.getParsedData());
+    }
+
+    private void ensurePdf(UserResume resume) {
+        if (!"PDF".equalsIgnoreCase(resume.getFileType())) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "Parser access is available for PDF resumes only");
+        }
+    }
+
+    private void ensureStoredFileExists(UserResume resume) {
+        try {
+            storageService.load(resume.getStorageKey());
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Stored resume file not found", exception);
+        }
+    }
+
+    private StoredResumeFile loadStoredFile(UserResume resume) {
+        try {
+            return new StoredResumeFile(resume, storageService.load(resume.getStorageKey()));
+        } catch (IllegalStateException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Stored resume file not found", exception);
+        }
+    }
+
+    public record StoredResumeFile(UserResume resume, Path path) {}
 }

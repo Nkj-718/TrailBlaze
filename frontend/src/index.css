@@ -1046,6 +1046,32 @@ a {
   color: #718076;
 }
 
+.resume-parse-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.resume-parse-status-processing {
+  color: #CBB98A;
+}
+
+.resume-parse-status-parsed {
+  color: #9BC5AD;
+}
+
+.resume-parse-status-failed {
+  color: #D9A09A;
+}
+
+.resume-parse-status-not_parsed {
+  color: var(--text-muted);
+}
+
 .resume-item-actions {
   display: flex;
   align-items: center;

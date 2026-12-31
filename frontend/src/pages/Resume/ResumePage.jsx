@@ -5,6 +5,8 @@ import {
   FileCheck2,
   FileText,
   LoaderCircle,
+  RefreshCw,
+  RotateCw,
   ShieldCheck,
   Star,
   Trash2,
@@ -34,6 +36,21 @@ function getErrorMessage(error, fallback) {
   return error.response?.data?.detail || error.response?.data?.message || fallback
 }
 
+function getParsingState(status) {
+  if (status === 'PROCESSING') return 'PROCESSING'
+  if (status === 'PARSED') return 'PARSED'
+  if (status === 'FAILED') return 'FAILED'
+  if (status === 'UPLOADED' || !status) return 'NOT_PARSED'
+  return status
+}
+
+const PARSING_STATE_LABELS = {
+  NOT_PARSED: 'Not parsed',
+  PROCESSING: 'Preparing resume details',
+  PARSED: 'Resume details ready',
+  FAILED: 'Could not prepare resume details',
+}
+
 function ResumePage() {
   const fileInputRef = useRef(null)
   const [selectedFile, setSelectedFile] = useState(null)
@@ -47,13 +64,21 @@ function ResumePage() {
   const [previewResume, setPreviewResume] = useState(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [parsingIds, setParsingIds] = useState(() => new Set())
+  const parsingRequestsRef = useRef(new Set())
+  const automaticParseInitiatedRef = useRef(new Set())
+
+  const refreshResumeList = useCallback(async () => {
+    const response = await api.get(RESUMES_URL)
+    setResumes(response.data)
+    return response.data
+  }, [])
 
   const loadResumes = useCallback(async () => {
     setLoading(true)
     setLoadFailed(false)
     try {
-      const response = await api.get(RESUMES_URL)
-      setResumes(response.data)
+      await refreshResumeList()
       setError('')
     } catch (requestError) {
       setLoadFailed(true)
@@ -61,11 +86,124 @@ function ResumePage() {
     } finally {
       setLoading(false)
     }
+  }, [refreshResumeList])
+
+  const runParsing = useCallback(async (resumeId, checkStatusBeforeRetry = false) => {
+    if (parsingRequestsRef.current.has(resumeId)) return
+    parsingRequestsRef.current.add(resumeId)
+    setParsingIds((current) => new Set(current).add(resumeId))
+
+    try {
+      if (checkStatusBeforeRetry) {
+        let currentResume
+        try {
+          const currentResumes = await refreshResumeList()
+          currentResume = currentResumes.find((resume) => resume.resumeId === resumeId)
+        } catch {
+          setError('We could not confirm the resume status. Refresh the list before retrying.')
+          return
+        }
+
+        if (!currentResume) {
+          setError('This resume is no longer available. Refresh your resume list.')
+          return
+        }
+
+        const state = getParsingState(currentResume.status)
+        if (state === 'PARSED') {
+          setSuccess('Resume details are already prepared.')
+          return
+        }
+        if (state === 'PROCESSING') {
+          setSuccess('Resume processing is still underway. Your upload is safe.')
+          return
+        }
+        if (state !== 'NOT_PARSED' && state !== 'FAILED') return
+      }
+
+      try {
+        setResumes((current) => current.map((resume) => (
+          resume.resumeId === resumeId ? { ...resume, status: 'PROCESSING' } : resume
+        )))
+        setError('')
+        setSuccess('')
+
+        const response = await api.post(
+          `${RESUMES_URL}/${resumeId}/parse`,
+          null,
+          { timeout: 150000 }
+        )
+        const status = response.data?.status
+        if (['UPLOADED', 'PROCESSING', 'PARSED', 'FAILED'].includes(status)) {
+          setResumes((current) => current.map((resume) => (
+            resume.resumeId === resumeId ? { ...resume, status } : resume
+          )))
+        }
+        if (status === 'PARSED') setSuccess('Resume details were prepared successfully.')
+
+        try {
+          await refreshResumeList()
+        } catch {
+          // The parse response remains authoritative if the follow-up list refresh fails.
+        }
+      } catch {
+        let currentState = 'PROCESSING'
+        try {
+          const currentResumes = await refreshResumeList()
+          const current = currentResumes.find((resume) => resume.resumeId === resumeId)
+          if (current) currentState = getParsingState(current.status)
+        } catch {
+          // Keep the state ambiguous; a retry will first check the backend list.
+        }
+
+        setError(currentState === 'PROCESSING'
+          ? 'Resume processing may still be underway. Check its status before retrying.'
+          : 'We could not prepare this resume yet. Your upload is safe; you can retry.')
+      }
+    } finally {
+      parsingRequestsRef.current.delete(resumeId)
+      setParsingIds((current) => {
+        const next = new Set(current)
+        next.delete(resumeId)
+        return next
+      })
+    }
+  }, [refreshResumeList])
+
+  useEffect(() => {
+    let active = true
+    api.get(RESUMES_URL)
+      .then((response) => {
+        if (!active) return
+        setResumes(response.data)
+        setError('')
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setLoadFailed(true)
+        setError(getErrorMessage(requestError, 'Unable to load your resumes.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
-    loadResumes()
-  }, [loadResumes])
+    if (loading || loadFailed) return
+
+    resumes.forEach((resume) => {
+      if (
+        resume.fileType === 'PDF'
+        && getParsingState(resume.status) === 'NOT_PARSED'
+        && !automaticParseInitiatedRef.current.has(resume.resumeId)
+      ) {
+        automaticParseInitiatedRef.current.add(resume.resumeId)
+        void runParsing(resume.resumeId)
+      }
+    })
+  }, [loading, loadFailed, resumes, runParsing])
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
@@ -113,17 +251,45 @@ function ResumePage() {
     setError('')
     setSuccess('')
     try {
-      await api.post(RESUMES_URL, data, {
+      const response = await api.post(RESUMES_URL, data, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
+      const uploadedResume = response.data
       setSelectedFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
-      setSuccess('Resume uploaded successfully.')
-      await loadResumes()
+      setResumes((current) => [
+        uploadedResume,
+        ...current.filter((resume) => resume.resumeId !== uploadedResume.resumeId),
+      ])
+      if (uploadedResume.fileType === 'PDF') {
+        automaticParseInitiatedRef.current.add(uploadedResume.resumeId)
+        void runParsing(uploadedResume.resumeId)
+      } else {
+        setSuccess('Resume uploaded successfully.')
+      }
     } catch (requestError) {
       setError(getErrorMessage(requestError, 'Unable to upload this resume.'))
     } finally {
       setUploading(false)
+    }
+  }
+
+  const checkParsingStatus = async (resumeId) => {
+    try {
+      const currentResumes = await refreshResumeList()
+      const currentResume = currentResumes.find((resume) => resume.resumeId === resumeId)
+      const state = getParsingState(currentResume?.status)
+      if (state === 'PARSED') {
+        setSuccess('Resume details are ready.')
+      } else if (state === 'PROCESSING') {
+        setSuccess('Resume processing is still underway. Your upload is safe.')
+      } else if (state === 'FAILED') {
+        setError('We could not prepare this resume yet. Your upload is safe; you can retry.')
+      } else {
+        setError('Resume processing has not completed. You can retry safely.')
+      }
+    } catch {
+      setError('We could not check the resume status. Please try again shortly.')
     }
   }
 
@@ -276,6 +442,10 @@ function ResumePage() {
             {resumes.map((resume) => {
               const isPdf = resume.fileType === 'PDF'
               const busy = pendingAction === resume.resumeId
+              const parsingState = getParsingState(resume.status)
+              const parsing = parsingIds.has(resume.resumeId)
+              const canRetryParsing = isPdf
+                && (parsingState === 'FAILED' || parsingState === 'NOT_PARSED')
               return (
                 <article className="resume-item" key={resume.resumeId}>
                   <div className="resume-item-icon"><FileText size={21} /></div>
@@ -286,6 +456,12 @@ function ResumePage() {
                     </div>
                     <p className="resume-original-name">{resume.originalFilename}</p>
                     <p className="resume-metadata">{resume.fileType} <span>·</span> {formatFileSize(resume.fileSizeBytes)} <span>·</span> Uploaded {formatUploadDate(resume.uploadedAt)}</p>
+                    {isPdf && (
+                      <div className={`resume-parse-status resume-parse-status-${parsingState.toLowerCase()}`} role="status">
+                        {parsing && <LoaderCircle className="resume-spinner" size={13} />}
+                        <span>{PARSING_STATE_LABELS[parsingState] || 'Resume status unavailable'}</span>
+                      </div>
+                    )}
                     <div className="resume-item-actions">
                       {isPdf ? (
                         <button type="button" className="resume-secondary-button" onClick={() => openPdfPreview(resume)} disabled={previewLoading}>
@@ -296,6 +472,26 @@ function ResumePage() {
                         <button type="button" className="resume-secondary-button" onClick={() => downloadResume(resume)} disabled={busy}>
                           {busy ? <LoaderCircle className="resume-spinner" size={15} /> : <ArrowDownToLine size={15} />}
                           Download
+                        </button>
+                      )}
+                      {canRetryParsing && !parsing && (
+                        <button
+                          type="button"
+                          className="resume-text-button"
+                          onClick={() => { void runParsing(resume.resumeId, true) }}
+                          disabled={busy}
+                        >
+                          <RotateCw size={14} /> Retry parsing
+                        </button>
+                      )}
+                      {isPdf && parsingState === 'PROCESSING' && !parsing && (
+                        <button
+                          type="button"
+                          className="resume-text-button"
+                          onClick={() => { void checkParsingStatus(resume.resumeId) }}
+                          disabled={busy}
+                        >
+                          <RefreshCw size={14} /> Check status
                         </button>
                       )}
                       {!resume.primary && <button type="button" className="resume-text-button" onClick={() => handleMakePrimary(resume)} disabled={busy}>Make primary</button>}
